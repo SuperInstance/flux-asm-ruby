@@ -40,6 +40,10 @@ module Flux
       lineno_base = lineno + 1
 
       line = line.strip.sub(/\s+;.*/, '')  # strip comments
+      if line =~ /\A[A-Za-z_][\w.]*:\z/
+        @labels[line[0..-2]] = instructions.length
+        next
+      end
       tokens = line.gsub(/\s+/, ' ').split(' ')
       mnemonic = tokens[0]
       args = tokens[1..].map { |a| a.tr(',', '').strip }.compact
@@ -59,8 +63,9 @@ module Flux
 
       return ["".b, @errors] unless @errors.empty?
 
-      # Fix branch targets
+      # Second pass: resolve label references in branch/CALL slots
       fix_branches!(instructions)
+      return ["".b, @errors] unless @errors.empty?
 
       bytecode = instructions.map { |ins| ins.pack('C*') }.join
       [bytecode, []]
@@ -99,17 +104,18 @@ module Flux
         ins << parse_reg(args[0], lineno)
         ins << parse_reg(args[1], lineno)
         ins << parse_imm(args[2], lineno)
-      when 'BR'
-        ins << parse_imm(args[0], lineno)
+      when 'BR'   # Jmp: VM jumps to ins[2] * 4
         ins << 0
+        ins << parse_target(args[0], lineno)
         ins << 0
-      when 'BRR'
-        ins << parse_imm(args[0], lineno)
-        ins << parse_reg(args[1], lineno)
-        ins << parse_reg(args[2], lineno)
-      when 'CALL'
-        ins << parse_imm(args[0], lineno)
+      when 'BRR'  # Jnz/Jz: VM tests ins[2], jumps to ins[3] * 4
+        raise_if_wrong_count(args, 2, lineno)
         ins << 0
+        ins << parse_reg(args[0], lineno)
+        ins << parse_target(args[1], lineno)
+      when 'CALL'  # VM jumps to ins[2] * 4
+        ins << 0
+        ins << parse_target(args[0], lineno)
         ins << 0
       when '.'  # no args
         ins << 0
@@ -161,13 +167,29 @@ module Flux
       end
     end
 
+    # Operand for a branch/slot field: a word count or a label name
+    # (resolved in the second pass). Returns the label String unchanged.
+    def parse_target(val, lineno)
+      val = val.to_s.strip
+      return parse_imm(val, lineno) if val =~ /\A(0x[0-9A-Fa-f]+|\d+)\z/
+      return val.sub(/\A\./, '') if val =~ /\A\.?[A-Za-z_][\w]*\z/
+      @errors << "Line #{lineno}: can't parse branch target #{val.inspect}"
+      0
+    end
+
     def fix_branches!(instructions)
-      # Second pass: replace label references with PC offsets
       instructions.each do |ins|
-        next unless ins[0] == 0x25 || ins[0] == 0x26 || ins[0] == 0x27  # Jmp/Jnz/Jz
-        target_pc = @labels[ins[1]]
-        if target_pc
-          ins[1] = target_pc
+        case ins[0]
+        when 0x25, 0x50 then slot = 2   # Jmp / CALL: target in ins[2]
+        when 0x26, 0x27 then slot = 3   # Jnz / Jz: target in ins[3]
+        else next
+        end
+        next unless ins[slot].is_a?(String)
+        target_pc = @labels[ins[slot]]
+        if target_pc.nil?
+          @errors << "unknown label #{ins[slot].inspect}"
+        else
+          ins[slot] = target_pc
         end
       end
     end

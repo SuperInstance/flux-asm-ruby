@@ -14,8 +14,13 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
+          bundler-cache: true
       - run: gem build *.gemspec
-      - uses: ruby/gem-publish-action@v2
+      - name: Publish gem to RubyGems.org
+        uses: rubygems/release-gem@v1.5.0
         with:
-          gem-file: '*.gem'
-          api-key: ${{ secrets.RUBYGEMS_TOKEN }}
+          setup-trusted-publisher: false
+          attestations: false
+          await-release: true
+        env:
+          GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_TOKEN }}
