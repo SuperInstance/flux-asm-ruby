@@ -1,0 +1,82 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# flux-asm CLI — assemble/disassemble FLUX bytecode with an ISA profile.
+#
+#   flux-asm asm [--isa PROFILE] [-o OUT.bin] [--hex] FILE|- 
+#   flux-asm dis [--isa PROFILE] [--hex] FILE
+#
+# Profiles: system_b (canonical, default) | system_a (legacy) | v3_legacy
+# (the non-canonical flux-asm 0.1.0 table — see README CORRECTION).
+
+require 'flux-asm'
+
+USAGE = <<~U
+  Usage:
+    flux-asm asm [--isa system_b|system_a|v3_legacy] [-o OUT] [--hex] FILE|-   assemble (FILE or '-' for stdin)
+    flux-asm dis [--isa system_b|system_a|v3_legacy] [--hex] FILE              disassemble (binary FILE; --hex: hex text input)
+    flux-asm tables                                                            print profile table summary
+
+  Default profile: system_b (CANONICAL — flux-runtime Interpreter(isa="unified")).
+U
+
+def parse_isa(argv)
+  i = argv.index('--isa')
+  return Flux::DEFAULT_ISA unless i
+  name = argv[i + 1] or abort '--isa needs a value'
+  argv.slice!(i, 2)
+  sym = name.to_sym
+  abort "unknown profile #{name}" unless Flux::ISA_PROFILES.key?(sym)
+  sym
+end
+
+def parse_flag(argv, flag)
+  i = argv.index(flag)
+  argv.slice!(i, 1) if i
+  i ? true : false
+end
+
+def parse_opt(argv, flag)
+  i = argv.index(flag)
+  return nil unless i
+  v = argv[i + 1] or abort "#{flag} needs a value"
+  argv.slice!(i, 2)
+  v
+end
+
+cmd = ARGV.shift
+isa = parse_isa(ARGV)
+
+case cmd
+when 'asm'
+  hex = parse_flag(ARGV, '--hex')
+  out = parse_opt(ARGV, '-o')
+  file = ARGV.shift or abort USAGE
+  src = file == '-' ? $stdin.read : File.read(file)
+  bytecode, errors = Flux::Assembler.new(isa: isa).assemble(src)
+  unless errors.empty?
+    errors.each { |e| warn e }
+    exit 1
+  end
+  if out
+    File.binwrite(out, bytecode)
+  elsif hex
+    puts bytecode.bytes.map { |b| format('%02X', b) }.join(' ')
+  else
+    $stdout.binmode
+    $stdout.write bytecode
+  end
+when 'dis'
+  hex = parse_flag(ARGV, '--hex')
+  file = ARGV.shift or abort USAGE
+  raw = File.binread(file)
+  bytes = hex ? raw.split(/[\s,]+/).reject(&:empty?).map { |h| h.to_i(16) }.pack('C*') : raw
+  puts Flux::Disassembler.new(isa: isa).disassemble(bytes)
+when 'tables'
+  Flux::ISA_PROFILES.each do |name, prof|
+    puts "#{name}#{name == Flux::DEFAULT_ISA ? ' (default)' : ''} — #{prof[:canonical] ? 'CANONICAL' : 'non-canonical'} — #{prof[:ops].size} opcodes"
+    puts "  #{prof[:note]}"
+  end
+else
+  abort USAGE
+end
