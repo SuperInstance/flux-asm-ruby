@@ -1,82 +1,528 @@
 # frozen_string_literal: true
 
-# FLUX ISA v3.0 opcode table
-# Each entry: [mnemonic, category, operand_format]
-# Operand formats:
-#   RRR  = Rd, Ra, Rb   (3 registers)
-#   RR   = Rd, Ra       (2 registers)
-#   R    = Rd           (1 register)
-#   RI   = Rd, imm      (register + immediate)
-#   RA   = Rd, addr     (register + address offset)
-#   BR   = offset       (branch target)
-#   CALL = slot         (jump table slot)
+# ═════════════════════════════════════════════════════════════════════
+# GENERATED FILE — DO NOT HAND-EDIT.
+# Regenerate with:  ruby scripts/generate_opcodes.rb
+#
+# Inputs (committed deterministic dumps; see scripts/dump_*.py|.rb):
+#   data/system_b.json   sha256 feb79ef587df7ace38c4d2d754d22168c57b53846f39739ccfeeeff5ca3ed790
+#   data/system_a.json   sha256 54c305bf7973588356f318e4ef9a6729fa1aa9270b9a0f0806614e4f20d1de90
+#   data/v3_legacy.json  sha256 41327b637f6c81678a5283bf128e38036cd71717fa42a8eeee42142d8032025b
+#
+# Profiles:
+#   :system_b   CANONICAL (DEFAULT). flux-runtime System B (unified):
+#               build_unified_isa(), src/flux/bytecode/isa_unified.py @
+#               01a2963e35c4. Executed by
+#               Interpreter(isa="unified") — the default since the
+#               2026-08-21 cutover (docs/RECONCILIATION.md, PR #28).
+#   :system_a   LEGACY. flux-runtime System A: Op IntEnum,
+#               src/flux/bytecode/opcodes.py @
+#               01a2963e35c4. Preserved
+#               byte-for-byte; Interpreter(isa="system_a").
+#   :v3_legacy  NON-CANONICAL. The table flux-asm 0.1.0 shipped as
+#               "FLUX ISA v3.0" (git 93e6c8b). It is a third
+#               dialect matching neither System A nor System B; its
+#               bytes only execute on this gem's own reference VM.
+#               Kept for continuity with flux-asm 0.1.0 artifacts.
+#
+# Entry shape: opcode => [mnemonic, category, format]
+#   :system_b  format = canonical FormatType letter A-G (variable length
+#              1-5 bytes; imm16 in F/G is BIG-ENDIAN, corrected
+#              2026-08-21) — see flux-runtime src/flux/bytecode/formats.py.
+#   :system_a  format = interpreter-verified layout (A/B/C/D/E/MOVI/ICMP)
+#              or nil when this gem has not verified a width (table-only
+#              entry; System A is variable-length, widths are not in the
+#              oracle table).
+#   :v3_legacy format = 0.1.0's fixed 4-byte-word formats (RRR, RI, ...).
+# ═════════════════════════════════════════════════════════════════════
 
 module Flux
-  OPCODES = {
-    # Arithmetic
-    0x00 => %w[NOP      core    .    ],
-    0x01 => %w[IAdd     core    RRR  ],
-    0x02 => %w[ISub     core    RRR  ],
-    0x03 => %w[IMul     core    RRR  ],
-    0x04 => %w[IDiv     core    RRR  ],
-    0x05 => %w[IRem     core    RRR  ],
-    0x06 => %w[INeg     core    RR   ],
-    0x07 => %w[IAbs     core    RR   ],
+  # Default profile. 0.1.0 shipped only the (non-canonical) v3 table;
+  # 0.2.0 defaults to canonical System B. Pass isa: :v3_legacy for 0.1.0 bytes.
+  DEFAULT_ISA = :system_b
 
-    # Logical
-    0x10 => %w[IAnd     logic   RRR  ],
-    0x11 => %w[IOr      logic   RRR  ],
-    0x12 => %w[IXor     logic   RRR  ],
-    0x13 => %w[INot     logic   RR   ],
-    0x14 => %w[ISHL     logic   RRR  ],
-    0x15 => %w[ISHR     logic   RRR  ],
-    0x16 => %w[ISAR     logic   RRR  ],
-
-    # Compare & branch
-    0x20 => %w[ICmp     compare RRR  ],
-    0x21 => %w[ICmpGT   compare RRR  ],
-    0x22 => %w[ICmpGE   compare RRR  ],
-    0x23 => %w[ICmpEQ   compare RRR  ],
-    0x24 => %w[ICmpNE   compare RRR  ],
-    0x25 => %w[Jmp      branch  BR   ],
-    0x26 => %w[Jnz      branch  BRR  ],
-    0x27 => %w[Jz       branch  BRR  ],
-
-    # Move
-    0x30 => %w[Mov      move    RRR  ],
-    0x31 => %w[MOVI     move    RI   ],
-    0x32 => %w[MOVF     move    RFI  ],
-
-    # Memory
-    0x40 => %w[MEM.load  mem     RRA  ],
-    0x41 => %w[MEM.store mem     RRA  ],
-    0x42 => %w[MEM.copy  mem     RRR  ],
-
-    # Control
-    0x50 => %w[CALL     control CALL ],
-    0x51 => %w[RET      control .    ],
-    0x52 => %w[SYNC.fork control .    ],
-    0x53 => %w[SYNC.yield control .   ],
-
-    # I/O & A2A
-    0x60 => %w[IO.pulse io      RR   ],
-    0x61 => %w[IO.poll  io      RR   ],
-    0x62 => %w[HANDSAKE a2a     RI   ],
+  # System B (unified, CANONICAL) — 256 entries, 0x00-0xFF complete.
+  SYSTEM_B_OPCODES = {
+    0x00 => ["HALT", "system", "A"],
+    0x01 => ["NOP", "system", "A"],
+    0x02 => ["RET", "system", "A"],
+    0x03 => ["IRET", "system", "A"],
+    0x04 => ["BRK", "debug", "A"],
+    0x05 => ["WFI", "system", "A"],
+    0x06 => ["RESET", "system", "A"],
+    0x07 => ["SYN", "system", "A"],
+    0x08 => ["INC", "arithmetic", "B"],
+    0x09 => ["DEC", "arithmetic", "B"],
+    0x0A => ["NOT", "arithmetic", "B"],
+    0x0B => ["NEG", "arithmetic", "B"],
+    0x0C => ["PUSH", "stack", "B"],
+    0x0D => ["POP", "stack", "B"],
+    0x0E => ["CONF_LD", "confidence", "B"],
+    0x0F => ["CONF_ST", "confidence", "B"],
+    0x10 => ["SYS", "system", "C"],
+    0x11 => ["TRAP", "system", "C"],
+    0x12 => ["DBG", "debug", "C"],
+    0x13 => ["CLF", "system", "C"],
+    0x14 => ["SEMA", "concurrency", "C"],
+    0x15 => ["YIELD", "concurrency", "C"],
+    0x16 => ["CACHE", "system", "C"],
+    0x17 => ["STRIPCF", "confidence", "C"],
+    0x18 => ["MOVI", "move", "D"],
+    0x19 => ["ADDI", "arithmetic", "D"],
+    0x1A => ["SUBI", "arithmetic", "D"],
+    0x1B => ["ANDI", "logic", "D"],
+    0x1C => ["ORI", "logic", "D"],
+    0x1D => ["XORI", "logic", "D"],
+    0x1E => ["SHLI", "shift", "D"],
+    0x1F => ["SHRI", "shift", "D"],
+    0x20 => ["ADD", "arithmetic", "E"],
+    0x21 => ["SUB", "arithmetic", "E"],
+    0x22 => ["MUL", "arithmetic", "E"],
+    0x23 => ["DIV", "arithmetic", "E"],
+    0x24 => ["MOD", "arithmetic", "E"],
+    0x25 => ["AND", "logic", "E"],
+    0x26 => ["OR", "logic", "E"],
+    0x27 => ["XOR", "logic", "E"],
+    0x28 => ["SHL", "shift", "E"],
+    0x29 => ["SHR", "shift", "E"],
+    0x2A => ["MIN", "arithmetic", "E"],
+    0x2B => ["MAX", "arithmetic", "E"],
+    0x2C => ["CMP_EQ", "compare", "E"],
+    0x2D => ["CMP_LT", "compare", "E"],
+    0x2E => ["CMP_GT", "compare", "E"],
+    0x2F => ["CMP_NE", "compare", "E"],
+    0x30 => ["FADD", "float", "E"],
+    0x31 => ["FSUB", "float", "E"],
+    0x32 => ["FMUL", "float", "E"],
+    0x33 => ["FDIV", "float", "E"],
+    0x34 => ["FMIN", "float", "E"],
+    0x35 => ["FMAX", "float", "E"],
+    0x36 => ["FTOI", "convert", "E"],
+    0x37 => ["ITOF", "convert", "E"],
+    0x38 => ["LOAD", "memory", "E"],
+    0x39 => ["STORE", "memory", "E"],
+    0x3A => ["MOV", "move", "E"],
+    0x3B => ["SWP", "move", "E"],
+    0x3C => ["JZ", "control", "F"],
+    0x3D => ["JNZ", "control", "F"],
+    0x3E => ["JLT", "control", "F"],
+    0x3F => ["JGT", "control", "F"],
+    0x40 => ["MOVI16", "move", "F"],
+    0x41 => ["ADDI16", "arithmetic", "F"],
+    0x42 => ["SUBI16", "arithmetic", "F"],
+    0x43 => ["JMP", "control", "F"],
+    0x44 => ["JAL", "control", "F"],
+    0x45 => ["CALL", "control", "F"],
+    0x46 => ["LOOP", "control", "F"],
+    0x47 => ["SELECT", "control", "F"],
+    0x48 => ["LOADOFF", "memory", "G"],
+    0x49 => ["STOREOF", "memory", "G"],
+    0x4A => ["LOADI", "memory", "G"],
+    0x4B => ["STOREI", "memory", "G"],
+    0x4C => ["ENTER", "stack", "G"],
+    0x4D => ["LEAVE", "stack", "G"],
+    0x4E => ["COPY", "memory", "G"],
+    0x4F => ["FILL", "memory", "G"],
+    0x50 => ["TELL", "a2a", "E"],
+    0x51 => ["ASK", "a2a", "E"],
+    0x52 => ["DELEG", "a2a", "E"],
+    0x53 => ["BCAST", "a2a", "E"],
+    0x54 => ["ACCEPT", "a2a", "E"],
+    0x55 => ["DECLINE", "a2a", "E"],
+    0x56 => ["REPORT", "a2a", "E"],
+    0x57 => ["MERGE", "a2a", "E"],
+    0x58 => ["FORK", "a2a", "E"],
+    0x59 => ["JOIN", "a2a", "E"],
+    0x5A => ["SIGNAL", "a2a", "E"],
+    0x5B => ["AWAIT", "a2a", "E"],
+    0x5C => ["TRUST", "a2a", "E"],
+    0x5D => ["DISCOV", "a2a", "E"],
+    0x5E => ["STATUS", "a2a", "E"],
+    0x5F => ["HEARTBT", "a2a", "E"],
+    0x60 => ["C_ADD", "confidence", "E"],
+    0x61 => ["C_SUB", "confidence", "E"],
+    0x62 => ["C_MUL", "confidence", "E"],
+    0x63 => ["C_DIV", "confidence", "E"],
+    0x64 => ["C_FADD", "confidence", "E"],
+    0x65 => ["C_FSUB", "confidence", "E"],
+    0x66 => ["C_FMUL", "confidence", "E"],
+    0x67 => ["C_FDIV", "confidence", "E"],
+    0x68 => ["C_MERGE", "confidence", "E"],
+    0x69 => ["C_THRESH", "confidence", "D"],
+    0x6A => ["C_BOOST", "confidence", "E"],
+    0x6B => ["C_DECAY", "confidence", "E"],
+    0x6C => ["C_SOURCE", "confidence", "E"],
+    0x6D => ["C_CALIB", "confidence", "E"],
+    0x6E => ["C_EXPLY", "confidence", "E"],
+    0x6F => ["C_VOTE", "confidence", "E"],
+    0x70 => ["V_EVID", "viewpoint", "E"],
+    0x71 => ["V_EPIST", "viewpoint", "E"],
+    0x72 => ["V_MIR", "viewpoint", "E"],
+    0x73 => ["V_NEG", "viewpoint", "E"],
+    0x74 => ["V_TENSE", "viewpoint", "E"],
+    0x75 => ["V_ASPEC", "viewpoint", "E"],
+    0x76 => ["V_MODAL", "viewpoint", "E"],
+    0x77 => ["V_POLIT", "viewpoint", "E"],
+    0x78 => ["V_HONOR", "viewpoint", "E"],
+    0x79 => ["V_TOPIC", "viewpoint", "E"],
+    0x7A => ["V_FOCUS", "viewpoint", "E"],
+    0x7B => ["V_CASE", "viewpoint", "E"],
+    0x7C => ["V_AGREE", "viewpoint", "E"],
+    0x7D => ["V_CLASS", "viewpoint", "E"],
+    0x7E => ["V_INFL", "viewpoint", "E"],
+    0x7F => ["V_PRAGMA", "viewpoint", "E"],
+    0x80 => ["SENSE", "sensor", "E"],
+    0x81 => ["ACTUATE", "sensor", "E"],
+    0x82 => ["SAMPLE", "sensor", "E"],
+    0x83 => ["ENERGY", "sensor", "E"],
+    0x84 => ["TEMP", "sensor", "E"],
+    0x85 => ["GPS", "sensor", "E"],
+    0x86 => ["ACCEL", "sensor", "E"],
+    0x87 => ["DEPTH", "sensor", "E"],
+    0x88 => ["CAMCAP", "sensor", "E"],
+    0x89 => ["CAMDET", "sensor", "E"],
+    0x8A => ["PWM", "sensor", "E"],
+    0x8B => ["GPIO", "sensor", "E"],
+    0x8C => ["I2C", "sensor", "E"],
+    0x8D => ["SPI", "sensor", "E"],
+    0x8E => ["UART", "sensor", "E"],
+    0x8F => ["CANBUS", "sensor", "E"],
+    0x90 => ["ABS", "math", "E"],
+    0x91 => ["SIGN", "math", "E"],
+    0x92 => ["SQRT", "math", "E"],
+    0x93 => ["POW", "math", "E"],
+    0x94 => ["LOG2", "math", "E"],
+    0x95 => ["CLZ", "math", "E"],
+    0x96 => ["CTZ", "math", "E"],
+    0x97 => ["POPCNT", "math", "E"],
+    0x98 => ["CRC32", "crypto", "E"],
+    0x99 => ["SHA256", "crypto", "E"],
+    0x9A => ["RND", "math", "E"],
+    0x9B => ["SEED", "math", "E"],
+    0x9C => ["FMOD", "float", "E"],
+    0x9D => ["FSQRT", "float", "E"],
+    0x9E => ["FSIN", "float", "E"],
+    0x9F => ["FCOS", "float", "E"],
+    0xA0 => ["LEN", "collection", "D"],
+    0xA1 => ["CONCAT", "collection", "E"],
+    0xA2 => ["AT", "collection", "E"],
+    0xA3 => ["SETAT", "collection", "E"],
+    0xA4 => ["SLICE", "collection", "G"],
+    0xA5 => ["REDUCE", "collection", "E"],
+    0xA6 => ["MAP", "collection", "E"],
+    0xA7 => ["FILTER", "collection", "E"],
+    0xA8 => ["SORT", "collection", "E"],
+    0xA9 => ["FIND", "collection", "E"],
+    0xAA => ["HASH", "crypto", "E"],
+    0xAB => ["HMAC", "crypto", "E"],
+    0xAC => ["VERIFY", "crypto", "E"],
+    0xAD => ["ENCRYPT", "crypto", "E"],
+    0xAE => ["DECRYPT", "crypto", "E"],
+    0xAF => ["KEYGEN", "crypto", "E"],
+    0xB0 => ["VLOAD", "vector", "E"],
+    0xB1 => ["VSTORE", "vector", "E"],
+    0xB2 => ["VADD", "vector", "E"],
+    0xB3 => ["VMUL", "vector", "E"],
+    0xB4 => ["VDOT", "vector", "E"],
+    0xB5 => ["VNORM", "vector", "E"],
+    0xB6 => ["VSCALE", "vector", "E"],
+    0xB7 => ["VMAXP", "vector", "E"],
+    0xB8 => ["VMINP", "vector", "E"],
+    0xB9 => ["VREDUCE", "vector", "E"],
+    0xBA => ["VGATHER", "vector", "E"],
+    0xBB => ["VSCATTER", "vector", "E"],
+    0xBC => ["VSHUF", "vector", "E"],
+    0xBD => ["VMERGE", "vector", "E"],
+    0xBE => ["VCONF", "vector", "E"],
+    0xBF => ["VSELECT", "vector", "E"],
+    0xC0 => ["TMATMUL", "tensor", "E"],
+    0xC1 => ["TCONV", "tensor", "E"],
+    0xC2 => ["TPOOL", "tensor", "E"],
+    0xC3 => ["TRELU", "tensor", "E"],
+    0xC4 => ["TSIGM", "tensor", "E"],
+    0xC5 => ["TSOFT", "tensor", "E"],
+    0xC6 => ["TLOSS", "tensor", "E"],
+    0xC7 => ["TGRAD", "tensor", "E"],
+    0xC8 => ["TUPDATE", "tensor", "E"],
+    0xC9 => ["TADAM", "tensor", "E"],
+    0xCA => ["TEMBED", "tensor", "E"],
+    0xCB => ["TATTN", "tensor", "E"],
+    0xCC => ["TSAMPLE", "tensor", "E"],
+    0xCD => ["TTOKEN", "tensor", "E"],
+    0xCE => ["TDETOK", "tensor", "E"],
+    0xCF => ["TQUANT", "tensor", "E"],
+    0xD0 => ["DMA_CPY", "memory", "G"],
+    0xD1 => ["DMA_SET", "memory", "G"],
+    0xD2 => ["MMIO_R", "memory", "G"],
+    0xD3 => ["MMIO_W", "memory", "G"],
+    0xD4 => ["ATOMIC", "memory", "G"],
+    0xD5 => ["CAS", "memory", "G"],
+    0xD6 => ["FENCE", "memory", "G"],
+    0xD7 => ["MALLOC", "memory", "G"],
+    0xD8 => ["FREE", "memory", "G"],
+    0xD9 => ["MPROT", "memory", "G"],
+    0xDA => ["MCACHE", "memory", "G"],
+    0xDB => ["GPU_LD", "memory", "G"],
+    0xDC => ["GPU_ST", "memory", "G"],
+    0xDD => ["GPU_EX", "compute", "G"],
+    0xDE => ["GPU_SYNC", "compute", "G"],
+    0xDF => ["RESERVED_DF", "reserved", "G"],
+    0xE0 => ["JMPL", "control", "F"],
+    0xE1 => ["JALL", "control", "F"],
+    0xE2 => ["CALLL", "control", "F"],
+    0xE3 => ["TAIL", "control", "F"],
+    0xE4 => ["SWITCH", "control", "F"],
+    0xE5 => ["COYIELD", "control", "F"],
+    0xE6 => ["CORESUM", "control", "F"],
+    0xE7 => ["FAULT", "system", "F"],
+    0xE8 => ["HANDLER", "system", "F"],
+    0xE9 => ["TRACE", "debug", "F"],
+    0xEA => ["PROF_ON", "debug", "F"],
+    0xEB => ["PROF_OFF", "debug", "F"],
+    0xEC => ["WATCH", "debug", "F"],
+    0xED => ["RESERVED_ED", "reserved", "F"],
+    0xEE => ["RESERVED_EE", "reserved", "F"],
+    0xEF => ["RESERVED_EF", "reserved", "F"],
+    0xF0 => ["HALT_ERR", "system", "A"],
+    0xF1 => ["REBOOT", "system", "A"],
+    0xF2 => ["DUMP", "debug", "A"],
+    0xF3 => ["ASSERT", "debug", "A"],
+    0xF4 => ["ID", "system", "A"],
+    0xF5 => ["VER", "system", "A"],
+    0xF6 => ["CLK", "system", "A"],
+    0xF7 => ["PCLK", "system", "A"],
+    0xF8 => ["WDOG", "system", "A"],
+    0xF9 => ["SLEEP", "system", "A"],
+    0xFA => ["RESERVED_FA", "reserved", "A"],
+    0xFB => ["RESERVED_FB", "reserved", "A"],
+    0xFC => ["RESERVED_FC", "reserved", "A"],
+    0xFD => ["RESERVED_FD", "reserved", "A"],
+    0xFE => ["RESERVED_FE", "reserved", "A"],
+    0xFF => ["ILLEGAL", "system", "A"],
   }.freeze
 
-  OPCODE_LOOKUP = OPCODES.transform_values { |v| v[0] }.invert.freeze
+  # System A (legacy, preserved byte-for-byte) — 131 entries.
+  SYSTEM_A_OPCODES = {
+    0x00 => ["NOP", "legacy", "A"],
+    0x01 => ["MOV", "legacy", "C"],
+    0x02 => ["LOAD", "legacy", "C"],
+    0x03 => ["STORE", "legacy", "C"],
+    0x04 => ["JMP", "legacy", "D"],
+    0x05 => ["JZ", "legacy", "D"],
+    0x06 => ["JNZ", "legacy", "D"],
+    0x07 => ["CALL", "legacy", "D"],
+    0x08 => ["IADD", "legacy", "E"],
+    0x09 => ["ISUB", "legacy", "E"],
+    0x0A => ["IMUL", "legacy", "E"],
+    0x0B => ["IDIV", "legacy", "E"],
+    0x0C => ["IMOD", "legacy", "E"],
+    0x0D => ["INEG", "legacy", "C"],
+    0x0E => ["INC", "legacy", "B"],
+    0x0F => ["DEC", "legacy", "B"],
+    0x10 => ["IAND", "legacy", "E"],
+    0x11 => ["IOR", "legacy", "E"],
+    0x12 => ["IXOR", "legacy", "E"],
+    0x13 => ["INOT", "legacy", nil],
+    0x14 => ["ISHL", "legacy", "E"],
+    0x15 => ["ISHR", "legacy", "E"],
+    0x16 => ["ROTL", "legacy", nil],
+    0x17 => ["ROTR", "legacy", nil],
+    0x18 => ["ICMP", "legacy", "ICMP"],
+    0x19 => ["IEQ", "legacy", "C"],
+    0x1A => ["ILT", "legacy", "C"],
+    0x1B => ["ILE", "legacy", "C"],
+    0x1C => ["IGT", "legacy", "C"],
+    0x1D => ["IGE", "legacy", "C"],
+    0x1E => ["TEST", "legacy", "C"],
+    0x1F => ["SETCC", "legacy", "SETCC"],
+    0x20 => ["PUSH", "legacy", "B"],
+    0x21 => ["POP", "legacy", "B"],
+    0x22 => ["DUP", "legacy", "A"],
+    0x23 => ["SWAP", "legacy", nil],
+    0x24 => ["ROT", "legacy", nil],
+    0x25 => ["ENTER", "legacy", nil],
+    0x26 => ["LEAVE", "legacy", nil],
+    0x27 => ["ALLOCA", "legacy", nil],
+    0x28 => ["RET", "legacy", "A"],
+    0x29 => ["CALL_IND", "legacy", nil],
+    0x2A => ["TAILCALL", "legacy", nil],
+    0x2B => ["MOVI", "legacy", "MOVI"],
+    0x2C => ["IREM", "legacy", "E"],
+    0x2D => ["CMP", "legacy", nil],
+    0x2E => ["JE", "legacy", "D"],
+    0x2F => ["JNE", "legacy", "D"],
+    0x30 => ["REGION_CREATE", "legacy", nil],
+    0x31 => ["REGION_DESTROY", "legacy", nil],
+    0x32 => ["REGION_TRANSFER", "legacy", nil],
+    0x33 => ["MEMCOPY", "legacy", nil],
+    0x34 => ["MEMSET", "legacy", nil],
+    0x35 => ["MEMCMP", "legacy", nil],
+    0x36 => ["JL", "legacy", "D"],
+    0x37 => ["JGE", "legacy", "D"],
+    0x38 => ["CAST", "legacy", nil],
+    0x39 => ["BOX", "legacy", nil],
+    0x3A => ["UNBOX", "legacy", nil],
+    0x3B => ["CHECK_TYPE", "legacy", nil],
+    0x3C => ["CHECK_BOUNDS", "legacy", nil],
+    0x3D => ["CONF", "legacy", nil],
+    0x3E => ["MERGE", "legacy", nil],
+    0x3F => ["RESTORE", "legacy", nil],
+    0x40 => ["FADD", "legacy", nil],
+    0x41 => ["FSUB", "legacy", nil],
+    0x42 => ["FMUL", "legacy", nil],
+    0x43 => ["FDIV", "legacy", nil],
+    0x44 => ["FNEG", "legacy", nil],
+    0x45 => ["FABS", "legacy", nil],
+    0x46 => ["FMIN", "legacy", nil],
+    0x47 => ["FMAX", "legacy", nil],
+    0x48 => ["FEQ", "legacy", nil],
+    0x49 => ["FLT", "legacy", nil],
+    0x4A => ["FLE", "legacy", nil],
+    0x4B => ["FGT", "legacy", nil],
+    0x4C => ["FGE", "legacy", nil],
+    0x4D => ["JG", "legacy", nil],
+    0x4E => ["JLE", "legacy", nil],
+    0x4F => ["LOAD8", "legacy", nil],
+    0x50 => ["VLOAD", "legacy", nil],
+    0x51 => ["VSTORE", "legacy", nil],
+    0x52 => ["VADD", "legacy", nil],
+    0x53 => ["VSUB", "legacy", nil],
+    0x54 => ["VMUL", "legacy", nil],
+    0x55 => ["VDIV", "legacy", nil],
+    0x56 => ["VFMA", "legacy", nil],
+    0x57 => ["STORE8", "legacy", nil],
+    0x60 => ["TELL", "legacy", nil],
+    0x61 => ["ASK", "legacy", nil],
+    0x62 => ["DELEGATE", "legacy", nil],
+    0x63 => ["DELEGATE_RESULT", "legacy", nil],
+    0x64 => ["REPORT_STATUS", "legacy", nil],
+    0x65 => ["REQUEST_OVERRIDE", "legacy", nil],
+    0x66 => ["BROADCAST", "legacy", nil],
+    0x67 => ["REDUCE", "legacy", nil],
+    0x68 => ["DECLARE_INTENT", "legacy", nil],
+    0x69 => ["ASSERT_GOAL", "legacy", nil],
+    0x6A => ["VERIFY_OUTCOME", "legacy", nil],
+    0x6B => ["EXPLAIN_FAILURE", "legacy", nil],
+    0x6C => ["SET_PRIORITY", "legacy", nil],
+    0x70 => ["TRUST_CHECK", "legacy", nil],
+    0x71 => ["TRUST_UPDATE", "legacy", nil],
+    0x72 => ["TRUST_QUERY", "legacy", nil],
+    0x73 => ["REVOKE_TRUST", "legacy", nil],
+    0x74 => ["CAP_REQUIRE", "legacy", nil],
+    0x75 => ["CAP_REQUEST", "legacy", nil],
+    0x76 => ["CAP_GRANT", "legacy", nil],
+    0x77 => ["CAP_REVOKE", "legacy", nil],
+    0x78 => ["BARRIER", "legacy", nil],
+    0x79 => ["SYNC_CLOCK", "legacy", nil],
+    0x7A => ["FORMATION_UPDATE", "legacy", nil],
+    0x7B => ["EMERGENCY_STOP", "legacy", nil],
+    0x7C => ["EVOLVE", "legacy", nil],
+    0x7D => ["INSTINCT", "legacy", nil],
+    0x7E => ["WITNESS", "legacy", nil],
+    0x7F => ["SNAPSHOT", "legacy", nil],
+    0x80 => ["HALT", "legacy", "A"],
+    0x81 => ["YIELD", "legacy", nil],
+    0x82 => ["RESOURCE_ACQUIRE", "legacy", nil],
+    0x83 => ["RESOURCE_RELEASE", "legacy", nil],
+    0x84 => ["DEBUG_BREAK", "legacy", nil],
+    0xB0 => ["PHY_ABSORB", "legacy", nil],
+    0xB1 => ["PHY_SCATTER", "legacy", nil],
+    0xB2 => ["PHY_JERLOV", "legacy", nil],
+    0xB3 => ["PHY_THERMO", "legacy", nil],
+    0xB4 => ["PHY_SEABED", "legacy", nil],
+    0xB5 => ["PHY_ATTEN", "legacy", nil],
+    0xB6 => ["PHY_VISIB", "legacy", nil],
+    0xB7 => ["PHY_SOUNDV", "legacy", nil],
+    0xB8 => ["PHY_REFRAC", "legacy", nil],
+  }.freeze
 
-  def self.opcode_for(name)
-    OPCODE_LOOKUP[name]
+  # v3_legacy (NON-CANONICAL, flux-asm 0.1.0) — 36 entries.
+  V3_LEGACY_OPCODES = {
+    0x00 => ["NOP", "core", "."],
+    0x01 => ["IAdd", "core", "RRR"],
+    0x02 => ["ISub", "core", "RRR"],
+    0x03 => ["IMul", "core", "RRR"],
+    0x04 => ["IDiv", "core", "RRR"],
+    0x05 => ["IRem", "core", "RRR"],
+    0x06 => ["INeg", "core", "RR"],
+    0x07 => ["IAbs", "core", "RR"],
+    0x10 => ["IAnd", "logic", "RRR"],
+    0x11 => ["IOr", "logic", "RRR"],
+    0x12 => ["IXor", "logic", "RRR"],
+    0x13 => ["INot", "logic", "RR"],
+    0x14 => ["ISHL", "logic", "RRR"],
+    0x15 => ["ISHR", "logic", "RRR"],
+    0x16 => ["ISAR", "logic", "RRR"],
+    0x20 => ["ICmp", "compare", "RRR"],
+    0x21 => ["ICmpGT", "compare", "RRR"],
+    0x22 => ["ICmpGE", "compare", "RRR"],
+    0x23 => ["ICmpEQ", "compare", "RRR"],
+    0x24 => ["ICmpNE", "compare", "RRR"],
+    0x25 => ["Jmp", "branch", "BR"],
+    0x26 => ["Jnz", "branch", "BRR"],
+    0x27 => ["Jz", "branch", "BRR"],
+    0x30 => ["Mov", "move", "RRR"],
+    0x31 => ["MOVI", "move", "RI"],
+    0x32 => ["MOVF", "move", "RFI"],
+    0x40 => ["MEM.load", "mem", "RRA"],
+    0x41 => ["MEM.store", "mem", "RRA"],
+    0x42 => ["MEM.copy", "mem", "RRR"],
+    0x50 => ["CALL", "control", "CALL"],
+    0x51 => ["RET", "control", "."],
+    0x52 => ["SYNC.fork", "control", "."],
+    0x53 => ["SYNC.yield", "control", "."],
+    0x60 => ["IO.pulse", "io", "RR"],
+    0x61 => ["IO.poll", "io", "RR"],
+    0x62 => ["HANDSAKE", "a2a", "RI"],
+  }.freeze
+
+  ISA_PROFILES = {
+    system_b: {
+      canonical: true,
+      ops: SYSTEM_B_OPCODES,
+      note: 'System B (unified) — CANONICAL. flux-runtime docs/RECONCILIATION.md (PR #28, COMPLETE): "System B (unified) is now the default; System A preserved." Executed by Interpreter(isa="unified").'
+    },
+    system_a: {
+      canonical: false,
+      ops: SYSTEM_A_OPCODES,
+      note: 'System A (legacy) — preserved byte-for-byte per docs/RECONCILIATION.md. Executed by Interpreter(isa="system_a").'
+    },
+    v3_legacy: {
+      canonical: false,
+      ops: V3_LEGACY_OPCODES,
+      note: 'NON-CANONICAL: bytes only execute on this gem\'s own reference VM; kept for continuity with flux-asm 0.1.0 artifacts. Matches neither System A nor canonical System B.'
+    }
+  }.freeze
+
+  # Default-profile view (canonical System B since 0.2.0).
+  OPCODES = SYSTEM_B_OPCODES
+
+  OPCODE_LOOKUP = ISA_PROFILES.transform_values { |p| p[:ops].transform_values { |v| v[0] }.invert }.freeze
+
+  def self.profile(isa = DEFAULT_ISA)
+    ISA_PROFILES.fetch(isa) { raise ArgumentError, "unknown ISA profile #{isa.inspect} (valid: #{ISA_PROFILES.keys.inspect})" }
   end
 
-  def self.mnemonic_for(opcode)
-    return nil unless OPCODES[opcode]
-    OPCODES[opcode][0]
+  def self.ops_for(isa = DEFAULT_ISA)
+    profile(isa)[:ops]
   end
 
-  def self.category_for(opcode)
-    return nil unless OPCODES[opcode]
-    OPCODES[opcode][1]
+  def self.opcode_for(name, isa: DEFAULT_ISA)
+    OPCODE_LOOKUP[isa][name]
+  end
+
+  def self.mnemonic_for(opcode, isa: DEFAULT_ISA)
+    entry = ops_for(isa)[opcode]
+    entry && entry[0]
+  end
+
+  def self.category_for(opcode, isa: DEFAULT_ISA)
+    entry = ops_for(isa)[opcode]
+    entry && entry[1]
+  end
+
+  def self.format_for(opcode, isa: DEFAULT_ISA)
+    entry = ops_for(isa)[opcode]
+    entry && entry[2]
   end
 end
